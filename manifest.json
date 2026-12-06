@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.dirkbeer.app-usage",
+  "name": "App Usage",
+  "version": "1.0.0",
+  "author": "dirkbeer",
+  "license": "MIT",
+  "description": "Records when you last used each desktop app and lists unused apps for removal",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "App Usage",
+    "description": "Tracks app last-used dates and lists unused apps for removal",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "unusedDays": 30,
+      "notifyWeekly": true,
+      "showUnusedBadge": true
+    },
+    "schema": [
+      {
+        "key": "unusedDays",
+        "type": "integer",
+        "label": "Unused threshold (days)",
+        "min": 1,
+        "max": 365,
+        "step": 5,
+        "defaultValue": 30,
+        "description": "Number of days without use before an app appears in the Unused tab."
+      },
+      {
+        "key": "notifyWeekly",
+        "type": "boolean",
+        "label": "Weekly unused-app notifications",
+        "defaultValue": true,
+        "description": "Send a weekly desktop notification when apps pass the unused threshold."
+      },
+      {
+        "key": "showUnusedBadge",
+        "type": "boolean",
+        "label": "Show unused count in bar",
+        "defaultValue": true,
+        "description": "Display the number of unused apps beside the bar icon."
+      }
+    ]
+  }
+}
