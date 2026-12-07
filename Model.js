@@ -363,6 +363,8 @@ function buildModel(entries, state, metaMap, options) {
   var query = String(opts.query || "").trim().toLowerCase()
   var hiddenSet = opts.hiddenSet || {}
   var userOnly = opts.userOnly === true
+  var sortBy = String(opts.sortBy || "lastUsed") === "name" ? "name" : "lastUsed"
+  var sortDir = String(opts.sortDir || "asc") === "desc" ? "desc" : "asc"
 
   var ignoredSet = {}
   var igList = state && Array.isArray(state.ignoredIds) ? state.ignoredIds : []
@@ -385,19 +387,25 @@ function buildModel(entries, state, metaMap, options) {
     all.push(classified)
   }
 
-  // Sort least-recently-used first:
-  // 1) Never-used apps (oldest install date first, then name)
-  // 2) Used apps (oldest lastUsed first, then name)
+  var dir = sortDir === "desc" ? -1 : 1
   all.sort(function(a, b) {
-    if (a.neverUsed !== b.neverUsed) return a.neverUsed ? -1 : 1
-    if (a.neverUsed && b.neverUsed) {
-      var ia = a.installedAt || Number.MAX_SAFE_INTEGER
-      var ib = b.installedAt || Number.MAX_SAFE_INTEGER
-      if (ia !== ib) return ia - ib
-      return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+    var nameCmp = a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+    if (sortBy === "name") {
+      if (nameCmp !== 0) return nameCmp * dir
+      return a.id.localeCompare(b.id) * dir
     }
-    if (a.lastUsed !== b.lastUsed) return a.lastUsed - b.lastUsed
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+    // sortBy === "lastUsed"
+    // asc:  never-used first (oldest install first), then oldest lastUsed first.
+    // desc: most recently used first, then never-used last (newest install first).
+    if (a.neverUsed !== b.neverUsed) return (a.neverUsed ? -1 : 1) * dir
+    if (a.neverUsed && b.neverUsed) {
+      var ia = a.installedAt || (dir > 0 ? Number.MAX_SAFE_INTEGER : 0)
+      var ib = b.installedAt || (dir > 0 ? Number.MAX_SAFE_INTEGER : 0)
+      if (ia !== ib) return (ia - ib) * dir
+      return nameCmp
+    }
+    if (a.lastUsed !== b.lastUsed) return (a.lastUsed - b.lastUsed) * dir
+    return nameCmp
   })
 
   var counts = { unused: 0, never: 0, all: 0, ignored: 0 }

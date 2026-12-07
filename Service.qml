@@ -283,7 +283,7 @@ Item {
     revision++
   }
 
-  function buildViewModel(filter, query, thresholdDays, nowMs, onlyUser) {
+  function buildViewModel(filter, query, thresholdDays, nowMs, onlyUser, sortBy, sortDir) {
     var _dep = revision
     var entries = desktopDescriptors()
     return Model.buildModel(entries, usageState, appMeta, {
@@ -292,7 +292,9 @@ Item {
       filter: filter || "unused",
       query: query || "",
       hiddenSet: hiddenSet,
-      userOnly: onlyUser === undefined ? userOnly : (onlyUser === true)
+      userOnly: onlyUser === undefined ? userOnly : (onlyUser === true),
+      sortBy: sortBy || "lastUsed",
+      sortDir: sortDir || "asc"
     })
   }
 

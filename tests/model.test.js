@@ -181,6 +181,38 @@ test("buildModel filters to user-installed apps only when userOnly is enabled", 
   assert.equal(userScope.counts.never, 1)
 })
 
+test("buildModel sorts by name and by lastUsed in both ascending and descending order", () => {
+  const startedAt = NOW - 45 * DAY
+  const state = {
+    version: 1,
+    startedAt: startedAt,
+    lastNotifiedAt: 0,
+    ignoredIds: [],
+    apps: {
+      "zebra": { lastUsed: NOW - 1 * DAY, firstSeen: startedAt, launches: 5 },
+      "alpha": { lastUsed: NOW - 10 * DAY, firstSeen: startedAt, launches: 2 },
+      "middle": { lastUsed: 0, firstSeen: startedAt, launches: 0 }
+    }
+  }
+  const entries = [
+    { id: "zebra", name: "Zebra" },
+    { id: "alpha", name: "Alpha" },
+    { id: "middle", name: "Middle" }
+  ]
+
+  const nameAsc = Model.buildModel(entries, state, {}, { nowMs: NOW, filter: "all", sortBy: "name", sortDir: "asc" })
+  assert.deepEqual(nameAsc.rows.map(r => r.id), ["alpha", "middle", "zebra"])
+
+  const nameDesc = Model.buildModel(entries, state, {}, { nowMs: NOW, filter: "all", sortBy: "name", sortDir: "desc" })
+  assert.deepEqual(nameDesc.rows.map(r => r.id), ["zebra", "middle", "alpha"])
+
+  const usedAsc = Model.buildModel(entries, state, {}, { nowMs: NOW, filter: "all", sortBy: "lastUsed", sortDir: "asc" })
+  assert.deepEqual(usedAsc.rows.map(r => r.id), ["middle", "alpha", "zebra"])
+
+  const usedDesc = Model.buildModel(entries, state, {}, { nowMs: NOW, filter: "all", sortBy: "lastUsed", sortDir: "desc" })
+  assert.deepEqual(usedDesc.rows.map(r => r.id), ["zebra", "alpha", "middle"])
+})
+
 test("shouldSendWeeklyNotification respects toggle, count, and 7-day cooldown", () => {
   const fresh = Model.emptyState(NOW - 40 * DAY)
   assert.equal(Model.shouldSendWeeklyNotification(fresh, 0, true, NOW), false)

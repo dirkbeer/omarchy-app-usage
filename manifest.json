@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.dirkbeer.app-usage",
   "name": "App Usage",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "dirkbeer",
   "license": "MIT",
   "description": "Records when you last used each desktop app and lists unused apps for removal",
@@ -25,7 +25,9 @@
       "unusedDays": 30,
       "notifyWeekly": true,
       "showUnusedBadge": true,
-      "userOnly": false
+      "userOnly": false,
+      "sortBy": "lastUsed",
+      "sortDir": "asc"
     },
     "schema": [
       {
@@ -58,6 +60,22 @@
         "label": "User-installed apps only",
         "defaultValue": false,
         "description": "Show only apps you installed yourself and hide stock Omarchy apps."
+      },
+      {
+        "key": "sortBy",
+        "type": "enum",
+        "label": "Sort by",
+        "options": ["lastUsed", "name"],
+        "defaultValue": "lastUsed",
+        "description": "Sort apps by last-used date or alphabetically by name."
+      },
+      {
+        "key": "sortDir",
+        "type": "enum",
+        "label": "Sort order",
+        "options": ["asc", "desc"],
+        "defaultValue": "asc",
+        "description": "Ascending (oldest/A-Z first) or descending (newest/Z-A first)."
       }
     ]
   }

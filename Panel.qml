@@ -21,6 +21,8 @@ Panel {
   readonly property bool notifyWeekly: setting("notifyWeekly", true) !== false
   readonly property bool showUnusedBadge: setting("showUnusedBadge", true) !== false
   readonly property bool userOnly: setting("userOnly", false) === true
+  readonly property string sortBy: String(setting("sortBy", "lastUsed")) === "name" ? "name" : "lastUsed"
+  readonly property string sortDir: String(setting("sortDir", "asc")) === "desc" ? "desc" : "asc"
 
   readonly property var usageService: bar && bar.shell && typeof bar.shell.serviceFor === "function"
     ? bar.shell.serviceFor("io.github.dirkbeer.app-usage")
@@ -52,7 +54,7 @@ Panel {
         daysTracking: 0
       }
     }
-    return usageService.buildViewModel(activeFilter, searchQuery, unusedDays, _now, userOnly)
+    return usageService.buildViewModel(activeFilter, searchQuery, unusedDays, _now, userOnly, sortBy, sortDir)
   }
 
   readonly property var rows: viewModel.rows || []
@@ -90,16 +92,28 @@ Panel {
       usageService.applySettings(unusedDays, notifyWeekly, userOnly)
   }
 
-  function toggleUserOnly() {
+  function persistSetting(patch) {
     var entry = { id: root.moduleName }
     for (var key in root.settings) if (key !== "id") entry[key] = root.settings[key]
-    entry.userOnly = !root.userOnly
+    for (var p in patch) entry[p] = patch[p]
     root.settings = entry
     root.armedRemoveId = ""
     root.selectedIndex = 0
     if (listFlick) listFlick.contentY = 0
     if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
       root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
+
+  function toggleUserOnly() {
+    persistSetting({ userOnly: !root.userOnly })
+  }
+
+  function toggleSortBy() {
+    persistSetting({ sortBy: root.sortBy === "name" ? "lastUsed" : "name" })
+  }
+
+  function toggleSortDir() {
+    persistSetting({ sortDir: root.sortDir === "desc" ? "asc" : "desc" })
   }
 
   onUsageServiceChanged: syncSettingsToService()
@@ -116,7 +130,7 @@ Panel {
       cursorActive = false
       if (usageService) {
         syncSettingsToService()
-        var initial = usageService.buildViewModel("unused", "", unusedDays, nowMs, userOnly)
+        var initial = usageService.buildViewModel("unused", "", unusedDays, nowMs, userOnly, sortBy, sortDir)
         if ((initial.counts.unused || 0) > 0) activeFilter = "unused"
         else if ((initial.counts.never || 0) > 0) activeFilter = "never"
         else activeFilter = "all"
@@ -289,6 +303,10 @@ Panel {
           if (root.usageService) root.usageService.refreshMeta()
         } else if (text === "u") {
           root.toggleUserOnly()
+        } else if (text === "s") {
+          root.toggleSortBy()
+        } else if (text === "o") {
+          root.toggleSortDir()
         }
       }
 
@@ -346,83 +364,15 @@ Panel {
           }
         }
 
-        Row {
+        Item {
           width: parent.width
-          spacing: Style.space(6)
-
-          BorderSurface {
-            width: parent.width - scopeToggle.implicitWidth - Style.space(6)
-            height: Style.space(32)
-            radius: Style.cornerRadius
-            color: "transparent"
-            borderSpec: searchInput.activeFocus
-              ? Border.controlSpec("focus", root.foreground, Commons.Color.accent)
-              : Border.controlSpec("normal", root.foreground, Commons.Color.accent)
-
-            Item {
-              anchors.fill: parent
-              anchors.leftMargin: Style.space(10)
-              anchors.rightMargin: Style.space(6)
-
-              Text {
-                visible: searchInput.text.length === 0
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: strings.t("search.placeholder")
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-              }
-
-              FilterInput {
-                id: searchInput
-                anchors.left: parent.left
-                anchors.right: clearBtn.visible ? clearBtn.left : parent.right
-                anchors.rightMargin: Style.space(4)
-                anchors.verticalCenter: parent.verticalCenter
-                focus: false
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                onTextChanged: {
-                  root.searchQuery = text
-                  root.selectedIndex = 0
-                  listFlick.contentY = 0
-                }
-                Keys.onEscapePressed: {
-                  if (text.length > 0) text = ""
-                  keyCatcher.forceActiveFocus()
-                }
-                Keys.onReturnPressed: keyCatcher.forceActiveFocus()
-                Keys.onDownPressed: {
-                  keyCatcher.forceActiveFocus()
-                  root.moveCursor(0)
-                }
-              }
-
-              PanelActionButton {
-                id: clearBtn
-                visible: searchInput.text.length > 0
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                iconText: "󰅖"
-                tooltipText: Model.sanitizePlainText(strings.t("search.clear"))
-                foreground: root.dim
-                fontFamily: root.fontFamily
-                fontSize: Style.font.caption
-                size: Style.space(22)
-                onClicked: {
-                  searchInput.text = ""
-                  keyCatcher.forceActiveFocus()
-                }
-              }
-            }
-          }
+          height: Style.space(28)
 
           Button {
             id: scopeToggle
-            height: Style.space(32)
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            height: Style.space(28)
             text: root.userOnly ? strings.t("scope.userOnly") : strings.t("scope.all")
             tooltipText: Model.sanitizePlainText(root.userOnly ? strings.t("scope.tooltipUserOnly") : strings.t("scope.tooltipAll"))
             selected: root.userOnly
@@ -432,6 +382,108 @@ Panel {
             fontFamily: root.fontFamily
             fontSize: Style.font.caption
             onClicked: root.toggleUserOnly()
+          }
+
+          Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Button {
+              id: sortFieldBtn
+              height: Style.space(28)
+              text: root.sortBy === "name" ? strings.t("sort.name") : strings.t("sort.lastUsed")
+              tooltipText: Model.sanitizePlainText(root.sortBy === "name" ? strings.t("sort.tooltipToLastUsed") : strings.t("sort.tooltipToName"))
+              bordered: true
+              foreground: root.foreground
+              accent: Commons.Color.accent
+              fontFamily: root.fontFamily
+              fontSize: Style.font.caption
+              onClicked: root.toggleSortBy()
+            }
+
+            Button {
+              id: sortDirBtn
+              height: Style.space(28)
+              text: root.sortDir === "desc" ? "↓" : "↑"
+              tooltipText: Model.sanitizePlainText(root.sortDir === "desc" ? strings.t("sort.tooltipDesc") : strings.t("sort.tooltipAsc"))
+              bordered: true
+              foreground: root.foreground
+              accent: Commons.Color.accent
+              fontFamily: root.fontFamily
+              fontSize: Style.font.caption
+              onClicked: root.toggleSortDir()
+            }
+          }
+        }
+
+        BorderSurface {
+          width: parent.width
+          height: Style.space(32)
+          radius: Style.cornerRadius
+          color: "transparent"
+          borderSpec: searchInput.activeFocus
+            ? Border.controlSpec("focus", root.foreground, Commons.Color.accent)
+            : Border.controlSpec("normal", root.foreground, Commons.Color.accent)
+
+          Item {
+            anchors.fill: parent
+            anchors.leftMargin: Style.space(10)
+            anchors.rightMargin: Style.space(6)
+
+            Text {
+              visible: searchInput.text.length === 0
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("search.placeholder")
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+            }
+
+            FilterInput {
+              id: searchInput
+              anchors.left: parent.left
+              anchors.right: clearBtn.visible ? clearBtn.left : parent.right
+              anchors.rightMargin: Style.space(4)
+              anchors.verticalCenter: parent.verticalCenter
+              focus: false
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              onTextChanged: {
+                root.searchQuery = text
+                root.selectedIndex = 0
+                listFlick.contentY = 0
+              }
+              Keys.onEscapePressed: {
+                if (text.length > 0) text = ""
+                keyCatcher.forceActiveFocus()
+              }
+              Keys.onReturnPressed: keyCatcher.forceActiveFocus()
+              Keys.onDownPressed: {
+                keyCatcher.forceActiveFocus()
+                root.moveCursor(0)
+              }
+            }
+
+            PanelActionButton {
+              id: clearBtn
+              visible: searchInput.text.length > 0
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰅖"
+              tooltipText: Model.sanitizePlainText(strings.t("search.clear"))
+              foreground: root.dim
+              fontFamily: root.fontFamily
+              fontSize: Style.font.caption
+              size: Style.space(22)
+              onClicked: {
+                searchInput.text = ""
+                keyCatcher.forceActiveFocus()
+              }
+            }
           }
         }
 
