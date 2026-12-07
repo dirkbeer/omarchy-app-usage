@@ -136,6 +136,51 @@ test("buildModel classifies unused vs never-used apps accurately and sorts oldes
   assert.deepEqual(searched.rows.map(r => r.id), ["recent-used"])
 })
 
+test("buildModel filters to user-installed apps only when userOnly is enabled", () => {
+  const startedAt = NOW - 45 * DAY
+  const state = {
+    version: 1,
+    startedAt: startedAt,
+    lastNotifiedAt: 0,
+    ignoredIds: [],
+    apps: {
+      "stock-app": { lastUsed: 0, firstSeen: startedAt, launches: 0 },
+      "user-app": { lastUsed: 0, firstSeen: startedAt, launches: 0 },
+      "user-recent": { lastUsed: NOW - DAY, firstSeen: startedAt, launches: 3 }
+    }
+  }
+  const entries = [
+    { id: "stock-app", name: "Stock App" },
+    { id: "user-app", name: "User App" },
+    { id: "user-recent", name: "User Recent" }
+  ]
+  const meta = Model.parseMetaJson(JSON.stringify({
+    "stock-app": { pkg: "folio", installedAt: NOW - 100 * DAY, sizeBytes: 1000, source: "pacman", userInstalled: false },
+    "user-app": { pkg: "gimp", installedAt: NOW - 80 * DAY, sizeBytes: 2000, source: "pacman", userInstalled: true },
+    "user-recent": { pkg: "firefox", installedAt: NOW - 60 * DAY, sizeBytes: 3000, source: "pacman", userInstalled: true }
+  }), NOW)
+
+  const allScope = Model.buildModel(entries, state, meta, {
+    nowMs: NOW,
+    thresholdDays: 30,
+    filter: "all",
+    userOnly: false
+  })
+  assert.equal(allScope.counts.all, 3)
+  assert.equal(allScope.counts.unused, 2)
+
+  const userScope = Model.buildModel(entries, state, meta, {
+    nowMs: NOW,
+    thresholdDays: 30,
+    filter: "all",
+    userOnly: true
+  })
+  assert.deepEqual(userScope.rows.map(r => r.id), ["user-app", "user-recent"])
+  assert.equal(userScope.counts.all, 2)
+  assert.equal(userScope.counts.unused, 1)
+  assert.equal(userScope.counts.never, 1)
+})
+
 test("shouldSendWeeklyNotification respects toggle, count, and 7-day cooldown", () => {
   const fresh = Model.emptyState(NOW - 40 * DAY)
   assert.equal(Model.shouldSendWeeklyNotification(fresh, 0, true, NOW), false)

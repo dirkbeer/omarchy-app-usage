@@ -8,6 +8,7 @@ An [Omarchy](https://omarchy.org/) shell plugin that tracks when you last used e
 - **Desktop app, web app, and TUI support**: Matches `.desktop` entries, Omarchy web apps, and Omarchy TUI launchers while respecting `launcher.hides`.
 - **Package age and size**: Reads `pacman` install dates and package sizes so you can see how old each app is and how much disk space removal frees.
 - **Unused / Never / All / Kept tabs**: Highlights apps that pass your unused-day threshold, lists never-used apps oldest-first, lets you exclude apps you want to keep, and supports instant search (`/`).
+- **User-installed filter**: Toggle between **All apps** and **User only** (hides stock Omarchy apps and dependency packages) directly in the panel or press `u`.
 - **Safe two-step removal**: Uses `omarchy-remove-launcher-entry` with inline confirmation so packages, web apps, TUIs, and Flatpaks uninstall cleanly.
 - **Weekly desktop alerts**: Sends an optional weekly notification via `omarchy-notification-send` when apps pass your threshold.
 
@@ -36,6 +37,7 @@ omarchy bar put io.github.dirkbeer.app-usage --section right
   - `j` / `k` or `Up` / `Down`: Move selection
   - `Enter`: Open the selected app (or confirm armed removal)
   - `x` / `Delete`: Arm or cancel removal for the selected app
+  - `u`: Toggle between all apps and user-installed apps only
   - `/`: Focus the search filter
   - `Esc`: Cancel removal or close the panel
 
@@ -52,6 +54,9 @@ omarchy bar set io.github.dirkbeer.app-usage notifyWeekly false
 
 # Show unused app count beside the bar icon (default: true)
 omarchy bar set io.github.dirkbeer.app-usage showUnusedBadge false
+
+# Show only user-installed apps and hide stock Omarchy apps (default: false)
+omarchy bar set io.github.dirkbeer.app-usage userOnly true
 ```
 
 ## Removal

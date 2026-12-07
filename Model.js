@@ -306,7 +306,8 @@ function parseMetaJson(rawText, nowMs) {
       pkg: cleanDisplayText(item.pkg || "", 120),
       installedAt: clampEpoch(item.installedAt, nowMs),
       sizeBytes: clampInt(item.sizeBytes, 0, 1099511627776, 0),
-      source: allowedSources[src] ? src : "system"
+      source: allowedSources[src] ? src : "system",
+      userInstalled: item.userInstalled === true
     }
     count++
   }
@@ -324,6 +325,7 @@ function classifyApp(entry, record, meta, startedAt, thresholdDays, nowMs, ignor
   var sizeBytes = meta && meta.sizeBytes ? meta.sizeBytes : 0
   var pkg = meta && meta.pkg ? meta.pkg : ""
   var source = meta && meta.source ? meta.source : "system"
+  var userInstalled = meta ? meta.userInstalled === true : false
   var ignored = !!(ignoredSet && ignoredSet[id])
 
   var neverUsed = lastUsed <= 0
@@ -339,6 +341,7 @@ function classifyApp(entry, record, meta, startedAt, thresholdDays, nowMs, ignor
     icon: icon,
     pkg: pkg,
     source: source,
+    userInstalled: userInstalled,
     sizeBytes: sizeBytes,
     installedAt: installedAt,
     firstSeen: firstSeen,
@@ -359,6 +362,7 @@ function buildModel(entries, state, metaMap, options) {
   var filter = String(opts.filter || "unused")
   var query = String(opts.query || "").trim().toLowerCase()
   var hiddenSet = opts.hiddenSet || {}
+  var userOnly = opts.userOnly === true
 
   var ignoredSet = {}
   var igList = state && Array.isArray(state.ignoredIds) ? state.ignoredIds : []
@@ -376,7 +380,9 @@ function buildModel(entries, state, metaMap, options) {
     if (!id || !isSafeDesktopId(id) || seen[id] || hiddenSet[id]) continue
     if (entry.noDisplay === true) continue
     seen[id] = true
-    all.push(classifyApp(entry, appsState[id], metaMap ? metaMap[id] : null, startedAt, thresholdDays, nowMs, ignoredSet))
+    var classified = classifyApp(entry, appsState[id], metaMap ? metaMap[id] : null, startedAt, thresholdDays, nowMs, ignoredSet)
+    if (userOnly && !classified.userInstalled) continue
+    all.push(classified)
   }
 
   // Sort least-recently-used first:

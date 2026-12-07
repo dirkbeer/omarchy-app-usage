@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collects read-only desktop app metadata (pacman package, install date, size, source)."""
+"""Collects read-only desktop app metadata (pacman package, install date, size, source, userInstalled)."""
 
 import email.utils
 import json
@@ -53,7 +53,6 @@ def parse_pacman_date(raw: str) -> int:
             return int(dt.timestamp() * 1000)
     except Exception:
         pass
-    # Fallback: strip trailing timezone abbreviation if Python strptime missed it.
     parts = text.rsplit(" ", 1)
     if len(parts) == 2:
         for fmt in ("%a %d %b %Y %I:%M:%S %p", "%a %d %b %Y %H:%M:%S"):
@@ -85,14 +84,20 @@ def read_pacman_info() -> dict:
     name = ""
     size_bytes = 0
     installed_at = 0
+    explicit = False
 
     for line in res.stdout.splitlines():
         if not line.strip():
             if name:
-                pkgs[name] = {"installedAt": installed_at, "sizeBytes": size_bytes}
+                pkgs[name] = {
+                    "installedAt": installed_at,
+                    "sizeBytes": size_bytes,
+                    "explicit": explicit,
+                }
             name = ""
             size_bytes = 0
             installed_at = 0
+            explicit = False
             continue
         if line.startswith("Name"):
             name = line.split(":", 1)[1].strip()
@@ -100,10 +105,66 @@ def read_pacman_info() -> dict:
             size_bytes = parse_size_bytes(line.split(":", 1)[1].strip())
         elif line.startswith("Install Date"):
             installed_at = parse_pacman_date(line.split(":", 1)[1].strip())
+        elif line.startswith("Install Reason"):
+            reason = line.split(":", 1)[1].strip().lower()
+            explicit = reason.startswith("explicitly")
 
     if name:
-        pkgs[name] = {"installedAt": installed_at, "sizeBytes": size_bytes}
+        pkgs[name] = {
+            "installedAt": installed_at,
+            "sizeBytes": size_bytes,
+            "explicit": explicit,
+        }
     return pkgs
+
+
+def read_pkg_list_file(path: str) -> set[str]:
+    out = set()
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                cleaned = line.split("#", 1)[0].strip()
+                if cleaned:
+                    out.add(cleaned)
+    except OSError:
+        pass
+    return out
+
+
+def read_omarchy_defaults(omarchy_path: str) -> tuple[set[str], set[str]]:
+    default_pkgs = {"omarchy"}
+    try:
+        res = subprocess.run(
+            ["omarchy-pkg-defaults"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                pkg = line.strip()
+                if pkg:
+                    default_pkgs.add(pkg)
+    except Exception:
+        pass
+
+    install_dir = os.path.join(omarchy_path, "install")
+    if len(default_pkgs) <= 1:
+        default_pkgs |= read_pkg_list_file(os.path.join(install_dir, "omarchy-base.packages"))
+    default_pkgs |= read_pkg_list_file(os.path.join(install_dir, "omarchy-other.packages"))
+    default_pkgs |= read_pkg_list_file(os.path.join(install_dir, "omarchy-other-aarch64.packages"))
+
+    stock_desktop_ids = set()
+    apps_dir = os.path.join(omarchy_path, "applications")
+    if os.path.isdir(apps_dir):
+        try:
+            for fname in os.listdir(apps_dir):
+                if fname.endswith(".desktop"):
+                    stock_desktop_ids.add(fname[:-8])
+        except OSError:
+            pass
+
+    return default_pkgs, stock_desktop_ids
 
 
 def map_files_to_packages(paths: list[str]) -> dict:
@@ -123,7 +184,6 @@ def map_files_to_packages(paths: list[str]) -> dict:
         return {}
     mapping = {}
     for line in res.stdout.splitlines():
-        # Format: "/usr/share/applications/foo.desktop is owned by pkg 1.0-1"
         if " is owned by " not in line:
             continue
         left, right = line.split(" is owned by ", 1)
@@ -146,6 +206,7 @@ def read_exec_line(path: str) -> str:
 
 def main() -> int:
     home = os.environ.get("HOME", "")
+    omarchy_path = os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
     xdg_data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local/share")
     user_dir = os.path.join(xdg_data_home, "applications")
 
@@ -177,6 +238,7 @@ def main() -> int:
     system_paths = [full for (full, is_user) in desktop_files.values() if not is_user]
     file_to_pkg = map_files_to_packages(system_paths)
     pkg_info = read_pacman_info()
+    default_pkgs, stock_desktop_ids = read_omarchy_defaults(omarchy_path)
 
     result = {}
     for desktop_id, (full, is_user) in desktop_files.items():
@@ -190,6 +252,7 @@ def main() -> int:
         source = "system"
         installed_at = mtime_ms
         size_bytes = 0
+        explicit = False
 
         if re.search(r"omarchy-launch-webapp|omarchy-webapp-handler", exec_line):
             source = "webapp"
@@ -204,14 +267,25 @@ def main() -> int:
                 if info["installedAt"]:
                     installed_at = info["installedAt"]
                 size_bytes = info["sizeBytes"]
+                explicit = bool(info["explicit"])
         elif is_user:
             source = "user"
+
+        if desktop_id in stock_desktop_ids or desktop_id.startswith("omarchy-"):
+            user_installed = False
+        elif source == "pacman":
+            user_installed = explicit and (pkg not in default_pkgs)
+        elif source in ("flatpak", "webapp", "tui", "user", "system"):
+            user_installed = True
+        else:
+            user_installed = False
 
         result[desktop_id] = {
             "pkg": pkg,
             "installedAt": installed_at,
             "sizeBytes": size_bytes,
             "source": source,
+            "userInstalled": user_installed,
         }
 
     sys.stdout.write(json.dumps(result) + "\n")

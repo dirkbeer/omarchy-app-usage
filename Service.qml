@@ -36,6 +36,7 @@ Item {
   // Synced from Panel.qml bar-widget settings.
   property int unusedDays: 30
   property bool notifyWeekly: true
+  property bool userOnly: false
 
   property string _metaBuffer: ""
 
@@ -271,16 +272,18 @@ Item {
     metaProcess.running = true
   }
 
-  function applySettings(days, notify) {
+  function applySettings(days, notify, onlyUser) {
     var clamped = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)))
     var flag = notify !== false
-    if (unusedDays === clamped && notifyWeekly === flag) return
+    var userFlag = onlyUser === true
+    if (unusedDays === clamped && notifyWeekly === flag && userOnly === userFlag) return
     unusedDays = clamped
     notifyWeekly = flag
+    userOnly = userFlag
     revision++
   }
 
-  function buildViewModel(filter, query, thresholdDays, nowMs) {
+  function buildViewModel(filter, query, thresholdDays, nowMs, onlyUser) {
     var _dep = revision
     var entries = desktopDescriptors()
     return Model.buildModel(entries, usageState, appMeta, {
@@ -288,7 +291,8 @@ Item {
       thresholdDays: thresholdDays || unusedDays,
       filter: filter || "unused",
       query: query || "",
-      hiddenSet: hiddenSet
+      hiddenSet: hiddenSet,
+      userOnly: onlyUser === undefined ? userOnly : (onlyUser === true)
     })
   }
 
@@ -337,7 +341,7 @@ Item {
   function maybeNotifyWeekly() {
     if (!stateLoaded || !notifyWeekly) return
     var now = Date.now()
-    var vm = buildViewModel("unused", "", unusedDays, now)
+    var vm = buildViewModel("unused", "", unusedDays, now, userOnly)
     var count = vm.counts.unused
     if (!Model.shouldSendWeeklyNotification(usageState, count, notifyWeekly, now)) return
 
